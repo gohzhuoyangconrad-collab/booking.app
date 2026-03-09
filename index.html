@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Booking App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .pb-safe {
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        [v-cloak] { display: none; }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans text-gray-900 min-h-screen pb-20">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-gray-200 sticky top-0 z-10 p-4 shadow-sm">
+        <h1 id="header-title" class="text-xl font-bold text-center">Book a Slot</h1>
+    </header>
+
+    <main id="app-container" class="max-w-md mx-auto p-4">
+        <!-- Views will be injected here -->
+    </main>
+
+    <!-- Bottom Tab Bar -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 flex justify-around p-2 pb-safe z-20">
+        <button id="tab-booking" onclick="switchTab('booking')" class="flex flex-col items-center p-2 rounded-lg transition-colors text-blue-600">
+            <i data-lucide="calendar"></i>
+            <span class="text-xs mt-1">Booking</span>
+        </button>
+        <button id="tab-admin" onclick="switchTab('admin')" class="flex flex-col items-center p-2 rounded-lg transition-colors text-gray-400">
+            <i data-lucide="lock"></i>
+            <span class="text-xs mt-1">Admin</span>
+        </button>
+    </nav>
+
+    <script>
+        // --- CONSTANTS ---
+        const STORAGE_KEY = "booking_app_bookings_v1";
+        const ADMIN_PASSWORD = "admin123";
+        const SLOTS = [
+            "09:00 - 09:30", "09:30 - 10:00", "10:00 - 10:30", "10:30 - 11:00",
+            "11:00 - 11:30", "11:30 - 12:00", "14:00 - 14:30", "14:30 - 15:00",
+            "15:00 - 15:30", "15:30 - 16:00"
+        ];
+
+        // --- STATE ---
+        let bookings = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+        let currentTab = 'booking';
+        let isAdminUnlocked = false;
+        let selectedBookingId = null;
+
+        // --- CORE FUNCTIONS ---
+        function saveBookings() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(bookings));
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            selectedBookingId = null;
+            render();
+        }
+
+        function isSlotTaken(slot) {
+            return bookings.some(b => b.slot === slot);
+        }
+
+        // --- UI RENDERING ---
+        function render() {
+            const container = document.getElementById('app-container');
+            const title = document.getElementById('header-title');
+            
+            // Update Tab Icons
+            document.getElementById('tab-booking').className = `flex flex-col items-center p-2 rounded-lg transition-colors ${currentTab === 'booking' ? 'text-blue-600' : 'text-gray-400'}`;
+            document.getElementById('tab-admin').className = `flex flex-col items-center p-2 rounded-lg transition-colors ${currentTab === 'admin' ? 'text-blue-600' : 'text-gray-400'}`;
+
+            if (currentTab === 'booking') {
+                title.innerText = "Book a Slot";
+                container.innerHTML = renderBookingView();
+            } else {
+                title.innerText = isAdminUnlocked ? "Admin Panel" : "Admin Access";
+                container.innerHTML = isAdminUnlocked ? renderAdminPanel() : renderAdminGate();
+            }
+
+            lucide.createIcons();
+        }
+
+        // --- COMPONENT TEMPLATES ---
+
+        function renderBookingView() {
+            const firstOpen = SLOTS.find(s => !isSlotTaken(s)) || "";
+            
+            return `
+                <div class="space-y-6">
+                    <form onsubmit="handleBookingSubmit(event)" class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                        <div class="p-4 space-y-4">
+                            <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Details</h2>
+                            <div class="space-y-3">
+                                <div class="relative">
+                                    <i data-lucide="user" class="absolute left-3 top-3 text-gray-400 w-4 h-4"></i>
+                                    <input type="text" id="form-name" placeholder="Full Name" required class="w-full pl-10 pr-4 py-2 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                </div>
+                                <div class="relative">
+                                    <i data-lucide="mail" class="absolute left-3 top-3 text-gray-400 w-4 h-4"></i>
+                                    <input type="email" id="form-email" placeholder="Email" required class="w-full pl-10 pr-4 py-2 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                </div>
+                                <div class="relative">
+                                    <i data-lucide="phone" class="absolute left-3 top-3 text-gray-400 w-4 h-4"></i>
+                                    <input type="tel" id="form-phone" placeholder="Phone Number" required class="w-full pl-10 pr-4 py-2 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                </div>
+                                <div class="relative">
+                                    <i data-lucide="credit-card" class="absolute left-3 top-3 text-gray-400 w-4 h-4"></i>
+                                    <input type="text" id="form-ic" placeholder="IC / NRIC" required class="w-full pl-10 pr-4 py-2 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-blue-500 outline-none uppercase">
+                                </div>
+                            </div>
+                            <div class="pt-2">
+                                <label class="text-xs font-semibold text-gray-500 uppercase tracking-wider block mb-2">Select Slot</label>
+                                <select id="form-slot" class="w-full p-2 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer">
+                                    ${SLOTS.map(s => `<option value="${s}" ${isSlotTaken(s) ? 'disabled' : ''} ${s === firstOpen ? 'selected' : ''}>${s} ${isSlotTaken(s) ? '(Taken)' : ''}</option>`).join('')}
+                                </select>
+                            </div>
+                            <button type="submit" class="w-full py-3 bg-blue-600 text-white font-bold rounded-xl shadow-lg shadow-blue-200 active:scale-95 transition-transform">Book Slot</button>
+                            <div id="booking-msg" class="hidden flex items-center gap-2 p-3 rounded-xl text-sm"></div>
+                        </div>
+                    </form>
+
+                    <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                        <div class="p-4 border-b border-gray-100 bg-gray-50/50">
+                            <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Slots Overview</h2>
+                        </div>
+                        <ul class="divide-y divide-gray-100">
+                            ${SLOTS.map(slot => {
+                                const b = bookings.find(item => item.slot === slot);
+                                return `
+                                    <li class="flex items-center justify-between p-4">
+                                        <span class="font-medium text-gray-700">${slot}</span>
+                                        <div class="flex items-center gap-2">
+                                            ${b ? `<span class="text-xs font-bold text-red-500 uppercase">Taken</span><span class="text-sm text-gray-400 truncate max-w-[100px]">• ${b.fullName}</span>` 
+                                               : `<span class="text-xs font-bold text-green-500 uppercase">Open</span>`}
+                                        </div>
+                                    </li>
+                                `;
+                            }).join('')}
+                        </ul>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderAdminGate() {
+            return `
+                <form onsubmit="handleAdminLogin(event)" class="bg-white rounded-2xl p-6 shadow-sm border border-gray-200 mt-10 space-y-4 text-center">
+                    <div class="w-16 h-16 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-2">
+                        <i data-lucide="lock" style="width:32px; height:32px;"></i>
+                    </div>
+                    <h2 class="text-xl font-bold">Admin Login</h2>
+                    <div class="space-y-4">
+                        <input type="password" id="admin-pw" placeholder="Password" class="w-full p-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-center">
+                        <p id="admin-error" class="text-red-500 text-sm hidden"></p>
+                        <button class="w-full py-3 bg-gray-900 text-white font-bold rounded-xl active:scale-95 transition-transform">Enter Admin Panel</button>
+                        <p class="text-xs text-gray-400">Hint: admin123</p>
+                    </div>
+                </form>
+            `;
+        }
+
+        function renderAdminPanel() {
+            if (selectedBookingId) {
+                const b = bookings.find(x => x.id === selectedBookingId);
+                return `
+                    <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                        <div class="p-4 border-b flex items-center justify-between">
+                            <button onclick="closeDetail()" class="text-blue-600 font-medium">Back</button>
+                            <h3 class="font-bold">Booking Details</h3>
+                            <div class="w-10"></div>
+                        </div>
+                        <div class="p-6 space-y-6">
+                            <div><label class="text-xs font-bold text-gray-400 uppercase">Full Name</label><p class="text-lg font-semibold">${b.fullName}</p></div>
+                            <div class="grid grid-cols-1 gap-4">
+                                <div><label class="text-xs font-bold text-gray-400 uppercase">Email</label><p class="font-medium text-gray-700">${b.email}</p></div>
+                                <div><label class="text-xs font-bold text-gray-400 uppercase">Phone</label><p class="font-medium text-gray-700">${b.phone}</p></div>
+                                <div><label class="text-xs font-bold text-gray-400 uppercase">IC / NRIC</label><p class="font-medium text-gray-700">${b.ic}</p></div>
+                            </div>
+                            <div><label class="text-xs font-bold text-gray-400 uppercase">Booked Slot</label><p class="font-bold text-blue-600">${b.slot}</p></div>
+                            <div class="pt-4 border-t border-gray-100"><p class="text-xs text-gray-400">Created: ${new Date(b.createdAt).toLocaleString()}</p></div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            const searchVal = document.getElementById('admin-search-input')?.value || "";
+            const filtered = bookings
+                .filter(b => b.fullName.toLowerCase().includes(searchVal.toLowerCase()))
+                .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+            return `
+                <div class="space-y-6">
+                    <div class="flex items-center gap-2">
+                        <div class="relative flex-1">
+                            <i data-lucide="search" class="absolute left-3 top-3 text-gray-400 w-4 h-4"></i>
+                            <input type="text" id="admin-search-input" oninput="handleSearch(this.value)" placeholder="Search by full name" value="${searchVal}" class="w-full pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl outline-none">
+                        </div>
+                        <button onclick="logout()" class="p-2 text-red-500 bg-red-50 rounded-xl"><i data-lucide="log-out"></i></button>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                        <div class="p-4 border-b border-gray-100 bg-gray-50/50"><h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Bookings (${filtered.length})</h2></div>
+                        <ul class="divide-y divide-gray-100">
+                            ${filtered.length === 0 ? '<li class="p-8 text-center text-gray-400 italic">No bookings found</li>' : 
+                                filtered.map(b => `
+                                    <li class="flex items-center p-4 hover:bg-gray-50 cursor-pointer" onclick="viewDetail('${b.id}')">
+                                        <div class="flex-1 min-w-0">
+                                            <p class="font-bold text-gray-800 truncate">${b.fullName}</p>
+                                            <p class="text-sm text-gray-500">${b.slot}</p>
+                                        </div>
+                                        <div class="flex items-center gap-4">
+                                            <button onclick="event.stopPropagation(); deleteItem('${b.id}')" class="p-2 text-gray-300 hover:text-red-500 transition-colors"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                                            <i data-lucide="chevron-right" class="text-gray-300 w-4 h-4"></i>
+                                        </div>
+                                    </li>
+                                `).join('')
+                            }
+                        </ul>
+                    </div>
+                    <div class="space-y-4">
+                        <button onclick="clearAll()" class="w-full py-3 bg-red-50 text-red-600 font-bold rounded-xl active:bg-red-100 transition-colors">Clear All Bookings</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- EVENT HANDLERS ---
+
+        function handleBookingSubmit(e) {
+            e.preventDefault();
+            const msgEl = document.getElementById('booking-msg');
+            const data = {
+                id: crypto.randomUUID(),
+                fullName: document.getElementById('form-name').value,
+                email: document.getElementById('form-email').value,
+                phone: document.getElementById('form-phone').value,
+                ic: document.getElementById('form-ic').value.toUpperCase(),
+                slot: document.getElementById('form-slot').value,
+                createdAt: new Date().toISOString()
+            };
+
+            if (isSlotTaken(data.slot)) {
+                msgEl.innerText = "Slot already taken!";
+                msgEl.className = "flex items-center gap-2 p-3 rounded-xl text-sm bg-red-50 text-red-600";
+                msgEl.classList.remove('hidden');
+                return;
+            }
+
+            bookings.push(data);
+            saveBookings();
+            render();
+            
+            // Re-show success message on fresh render
+            const newMsgEl = document.getElementById('booking-msg');
+            newMsgEl.innerText = "Booked successfully!";
+            newMsgEl.className = "flex items-center gap-2 p-3 rounded-xl text-sm bg-green-50 text-green-600";
+            newMsgEl.classList.remove('hidden');
+        }
+
+        function handleAdminLogin(e) {
+            e.preventDefault();
+            const pw = document.getElementById('admin-pw').value;
+            if (pw === ADMIN_PASSWORD) {
+                isAdminUnlocked = true;
+                render();
+            } else {
+                const err = document.getElementById('admin-error');
+                err.innerText = "Wrong password.";
+                err.classList.remove('hidden');
+            }
+        }
+
+        function handleSearch(val) {
+            // Re-render handled by input event to keep UI responsive
+            render();
+            document.getElementById('admin-search-input').focus();
+        }
+
+        function logout() { isAdminUnlocked = false; render(); }
+        function viewDetail(id) { selectedBookingId = id; render(); }
+        function closeDetail() { selectedBookingId = null; render(); }
+        
+        function deleteItem(id) {
+            bookings = bookings.filter(b => b.id !== id);
+            saveBookings();
+            render();
+        }
+
+        function clearAll() {
+            if (confirm("Clear all bookings?")) {
+                bookings = [];
+                saveBookings();
+                render();
+            }
+        }
+
+        // Initialize
+        window.onload = render;
+    </script>
+</body>
+</html>
